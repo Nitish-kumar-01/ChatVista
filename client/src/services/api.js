@@ -6,9 +6,11 @@ import axios from 'axios';
  * Request interceptor attaches Bearer token from localStorage as a cross-origin fallback
  * when frontend and backend are hosted on separate domains.
  */
+const rawApiUrl = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, '');
+
 const api = axios.create({
   baseURL:
-    import.meta.env.VITE_API_URL ||
+    rawApiUrl ||
     (import.meta.env.PROD ? '/api' : 'http://localhost:5000/api'),
   withCredentials: true,
   headers: {

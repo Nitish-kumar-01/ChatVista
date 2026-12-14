@@ -17,8 +17,11 @@ export const SocketProvider = ({ children }) => {
     // Only connect socket when user is logged in
     if (!userId) return;
 
+    const rawSocketUrl = import.meta.env.VITE_SOCKET_URL?.trim().replace(/\/+$/, '');
+    const derivedFromApiUrl = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, '').replace(/\/api$/, '');
     const socketUrl =
-      import.meta.env.VITE_SOCKET_URL ||
+      rawSocketUrl ||
+      derivedFromApiUrl ||
       (import.meta.env.PROD ? window.location.origin : 'http://localhost:5000');
     const newSocket = io(socketUrl, {
       withCredentials: true,

@@ -29,6 +29,8 @@ app.use(
   cors({
     origin: clientOrigin,
     credentials: true, // Allow cookies across origins
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
   })
 );
 
@@ -42,6 +44,8 @@ const io = new Server(server, {
   cors: {
     origin: clientOrigin,
     credentials: true,
+    methods: ['GET', 'POST'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
   },
 });
 
