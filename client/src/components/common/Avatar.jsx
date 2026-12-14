@@ -14,7 +14,8 @@ const Avatar = ({
   className = '',
   onClick,
 }) => {
-  const [imgError, setImgError] = useState(false);
+  const [failedSrc, setFailedSrc] = useState(null);
+  const imgError = Boolean(src) && failedSrc === src;
 
   // Size definitions
   const sizeMap = {
@@ -73,7 +74,7 @@ const Avatar = ({
           <img
             src={src}
             alt={name}
-            onError={() => setImgError(true)}
+            onError={() => setFailedSrc(src)}
             className="w-full h-full object-cover"
           />
         ) : (

@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Message = require('../models/Message');
 const Conversation = require('../models/Conversation');
 const { sanitizeInput } = require('../utils/sanitize');
@@ -11,6 +12,10 @@ const getMessages = async (req, res) => {
   try {
     const { id: conversationId } = req.params;
     const currentUserId = req.user._id;
+
+    if (!mongoose.Types.ObjectId.isValid(conversationId)) {
+      return res.status(400).json({ message: 'Invalid conversation ID' });
+    }
 
     // Verify user is a member of this conversation
     const conversation = await Conversation.findOne({
@@ -43,6 +48,10 @@ const sendMessage = async (req, res) => {
     const { id: conversationId } = req.params;
     const { content } = req.body;
     const currentUserId = req.user._id;
+
+    if (!mongoose.Types.ObjectId.isValid(conversationId)) {
+      return res.status(400).json({ message: 'Invalid conversation ID' });
+    }
 
     if (!content || !content.trim()) {
       return res.status(400).json({ message: 'Message content cannot be empty' });
@@ -80,10 +89,14 @@ const sendMessage = async (req, res) => {
       'name email username avatarUrl bio'
     );
 
-    // Broadcast over Socket.io if available
+    // Broadcast over Socket.io to room and all member personal rooms
     const io = req.app.get('io');
     if (io) {
-      io.to(conversationId).emit('receive_message', populatedMessage);
+      const targetRooms = [
+        conversationId.toString(),
+        ...conversation.members.map((memberId) => `user_${memberId.toString()}`),
+      ];
+      io.to(targetRooms).emit('receive_message', populatedMessage);
     }
 
     res.status(201).json(populatedMessage);

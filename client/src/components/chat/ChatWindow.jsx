@@ -39,8 +39,6 @@ const ChatWindow = ({ onBack }) => {
   useEffect(() => {
     if (!socket || !activeConversation) return;
 
-    setTypingUsers([]);
-
     const handleTyping = ({ conversationId, user: typingUser }) => {
       if (conversationId === activeConversation._id && typingUser._id !== user._id) {
         setTypingUsers((prev) => {
@@ -74,7 +72,7 @@ const ChatWindow = ({ onBack }) => {
         <div className="w-16 h-16 rounded-2xl bg-sand border border-sand-dark flex items-center justify-center text-terracotta mb-4">
           <MessageSquare className="w-8 h-8" />
         </div>
-        <h2 className="text-lg font-bold text-ink mb-1">Your Messages</h2>
+        <h2 className="text-lg font-bold text-ink mb-1 font-serif">Welcome to ChatVista</h2>
         <p className="text-xs text-ink-muted max-w-sm">
           Select a conversation from the sidebar or click "New Chat" / "Group" to begin messaging in real-time.
         </p>
@@ -204,7 +202,7 @@ const ChatWindow = ({ onBack }) => {
       />
 
       {/* Group Info & Member Management Modal */}
-      {activeConversation.isGroup && (
+      {activeConversation.isGroup && isGroupInfoOpen && (
         <GroupInfoModal
           isOpen={isGroupInfoOpen}
           onClose={() => setIsGroupInfoOpen(false)}

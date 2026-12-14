@@ -14,21 +14,18 @@ const NewChatModal = ({ isOpen, onClose, onSelectUser }) => {
   const [startingChatId, setStartingChatId] = useState(null);
 
   useEffect(() => {
-    if (!isOpen) {
-      setSearch('');
-      setUsers([]);
-      return;
-    }
+    if (!isOpen) return;
 
+    let cancelled = false;
     const loadUsers = async () => {
       setLoading(true);
       try {
         const data = await chatService.getUsers(search);
-        setUsers(data);
+        if (!cancelled) setUsers(data);
       } catch (err) {
         console.error('Failed to load users for new chat:', err.message);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
@@ -36,16 +33,25 @@ const NewChatModal = ({ isOpen, onClose, onSelectUser }) => {
       loadUsers();
     }, 250);
 
-    return () => clearTimeout(debounceTimer);
+    return () => {
+      cancelled = true;
+      clearTimeout(debounceTimer);
+    };
   }, [isOpen, search]);
 
   if (!isOpen) return null;
+
+  const handleClose = () => {
+    setSearch('');
+    setUsers([]);
+    onClose();
+  };
 
   const handleSelect = async (userId) => {
     setStartingChatId(userId);
     try {
       await onSelectUser(userId);
-      onClose();
+      handleClose();
     } catch (err) {
       console.error(err);
     } finally {
@@ -63,7 +69,7 @@ const NewChatModal = ({ isOpen, onClose, onSelectUser }) => {
             <span>Start New Chat</span>
           </div>
           <button
-            onClick={onClose}
+            onClick={handleClose}
             className="p-1 text-ink-muted hover:text-ink rounded-lg hover:bg-sand transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />

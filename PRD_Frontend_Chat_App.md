@@ -47,9 +47,9 @@ The application follows a curated Warm & Editorial aesthetic:
 - **SocketContext**: Single persistent WebSocket connection, online presence tracking, room joining, and real-time event distribution.
 - **ChatContext**: Active conversation, conversation list sorting by recent activity, paginated messages, optimistic message delivery, and unread counters.
 
-## Production Deployment
-- **Live URL (Vercel)**: `https://chat-app-phi-five-zoj1xpxkxv.vercel.app/`
-- **Backend API (Render)**: `https://chat-app-ygvp.onrender.com`
+## Environment Configuration
+- **Split-origin hosting**: Set `VITE_API_URL` (e.g. `https://api.example.com/api`) and `VITE_SOCKET_URL` (e.g. `https://api.example.com`) at build time.
+- **Single-origin hosting**: Leave `VITE_API_URL` and `VITE_SOCKET_URL` unset; production builds default to `/api` and `window.location.origin`.
 
 ## User Profile Customization & Avatar Display
 

@@ -117,6 +117,9 @@ const signup = async (req, res) => {
     }
   } catch (error) {
     console.error('Signup Error:', error.message);
+    if (error.name === 'ValidationError' || error.code === 11000) {
+      return res.status(400).json({ message: error.message || 'Invalid registration data' });
+    }
     res.status(500).json({ message: error.message || 'Server error during signup' });
   }
 };

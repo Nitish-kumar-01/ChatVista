@@ -1,16 +1,15 @@
 /**
- * Input sanitization helper to neutralize HTML and script injection (XSS defense)
+ * Input sanitization helper to strip HTML tags and script blocks (XSS defense)
+ * without corrupting standard punctuation (apostrophes, ampersands, quotes) in React text.
  * @param {string} input - Raw user input string
  * @returns {string} Sanitized string
  */
 const sanitizeInput = (input) => {
   if (typeof input !== 'string') return '';
   return input
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#x27;')
+    .replace(/\0/g, '')
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+    .replace(/<[^>]*>/g, '')
     .trim();
 };
 

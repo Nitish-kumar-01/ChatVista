@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import Avatar from '../common/Avatar';
 import OnlineStatusDot from '../chat/OnlineStatusDot';
-import { X, MessageSquare, Calendar, Eye } from 'lucide-react';
+import { X, MessageSquare, Eye } from 'lucide-react';
 import { useSocket } from '../../context/SocketContext';
 
 /**
@@ -28,11 +28,17 @@ const formatLastSeen = (dateStr) => {
  */
 const UserProfileModal = ({ isOpen, onClose, targetUser, onStartChat }) => {
   const { isUserOnline } = useSocket();
-  const [showLightbox, setShowLightbox] = useState(false);
+  const [lightboxUserId, setLightboxUserId] = useState(null);
 
   if (!isOpen || !targetUser) return null;
 
+  const showLightbox = lightboxUserId === targetUser._id;
   const isOnline = isUserOnline(targetUser._id);
+
+  const handleClose = () => {
+    setLightboxUserId(null);
+    onClose();
+  };
 
   return (
     <>
@@ -40,7 +46,7 @@ const UserProfileModal = ({ isOpen, onClose, targetUser, onStartChat }) => {
         <div className="w-full max-w-sm bg-sand-light border border-ink-border rounded-2xl p-6 shadow-xl flex flex-col relative">
           {/* Close Button */}
           <button
-            onClick={onClose}
+            onClick={handleClose}
             className="absolute top-4 right-4 p-1.5 text-ink-muted hover:text-ink rounded-lg hover:bg-sand transition-colors cursor-pointer"
             title="Close"
           >
@@ -56,18 +62,20 @@ const UserProfileModal = ({ isOpen, onClose, targetUser, onStartChat }) => {
                 size="2xl"
                 isOnline={isOnline}
                 className="shadow-sm cursor-pointer"
-                onClick={() => setShowLightbox(true)}
+                onClick={() => targetUser.avatarUrl && setLightboxUserId(targetUser._id)}
               />
 
               {/* Small View Avatar badge button */}
-              <button
-                type="button"
-                onClick={() => setShowLightbox(true)}
-                className="absolute -bottom-1 -left-1 p-2 bg-cream hover:bg-sand text-ink rounded-xl shadow-md cursor-pointer transition-colors border border-ink-border"
-                title="View full-size avatar"
-              >
-                <Eye className="w-3.5 h-3.5 text-terracotta" />
-              </button>
+              {targetUser.avatarUrl && (
+                <button
+                  type="button"
+                  onClick={() => setLightboxUserId(targetUser._id)}
+                  className="absolute -bottom-1 -left-1 p-2 bg-cream hover:bg-sand text-ink rounded-xl shadow-md cursor-pointer transition-colors border border-ink-border"
+                  title="View full-size avatar"
+                >
+                  <Eye className="w-3.5 h-3.5 text-terracotta" />
+                </button>
+              )}
             </div>
 
             <h3 className="text-base font-bold text-ink tracking-tight font-serif">
@@ -107,7 +115,7 @@ const UserProfileModal = ({ isOpen, onClose, targetUser, onStartChat }) => {
             <button
               onClick={() => {
                 onStartChat(targetUser._id);
-                onClose();
+                handleClose();
               }}
               className="w-full py-2 bg-terracotta hover:bg-terracotta-hover text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
             >
@@ -123,7 +131,7 @@ const UserProfileModal = ({ isOpen, onClose, targetUser, onStartChat }) => {
       {showLightbox && (
         <div
           className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-ink/75 backdrop-blur-sm animate-fadeIn"
-          onClick={() => setShowLightbox(false)}
+          onClick={() => setLightboxUserId(null)}
         >
           <div
             className="relative bg-sand-light border border-ink-border rounded-2xl p-5 max-w-sm sm:max-w-md w-full shadow-2xl flex flex-col items-center animate-scaleUp"
@@ -137,7 +145,7 @@ const UserProfileModal = ({ isOpen, onClose, targetUser, onStartChat }) => {
               </div>
               <button
                 type="button"
-                onClick={() => setShowLightbox(false)}
+                onClick={() => setLightboxUserId(null)}
                 className="p-1.5 text-ink-muted hover:text-ink rounded-lg hover:bg-sand transition-colors cursor-pointer"
                 title="Close preview"
               >

@@ -15,7 +15,7 @@ const GroupInfoModal = ({ isOpen, onClose, conversation }) => {
   const { updateGroup } = useChat();
 
   const [isEditingName, setIsEditingName] = useState(false);
-  const [groupName, setGroupName] = useState('');
+  const [groupName, setGroupName] = useState(conversation?.name || '');
   const [isAddingMember, setIsAddingMember] = useState(false);
   const [availableUsers, setAvailableUsers] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -24,26 +24,26 @@ const GroupInfoModal = ({ isOpen, onClose, conversation }) => {
   const [viewingUser, setViewingUser] = useState(null);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (conversation) {
-      setGroupName(conversation.name || '');
-      setIsEditingName(false);
-      setIsAddingMember(false);
-      setSearchQuery('');
-      setError('');
-    }
-  }, [conversation, isOpen]);
-
   // Load candidate users who are not yet members
   useEffect(() => {
-    if (isAddingMember) {
-      chatService.getUsers().then((users) => {
-        // Exclude current group members
+    if (!isAddingMember || !conversation) return;
+    let cancelled = false;
+    chatService
+      .getUsers()
+      .then((users) => {
+        if (cancelled) return;
         const currentMemberIds = (conversation.members || []).map((m) => m._id);
         const filtered = users.filter((u) => !currentMemberIds.includes(u._id));
         setAvailableUsers(filtered);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err.response?.data?.message || err.message || 'Failed to load users');
+        }
       });
-    }
+    return () => {
+      cancelled = true;
+    };
   }, [isAddingMember, conversation]);
 
   if (!isOpen || !conversation || !conversation.isGroup) return null;
@@ -65,7 +65,7 @@ const GroupInfoModal = ({ isOpen, onClose, conversation }) => {
       await updateGroup(conversation._id, { name: groupName.trim() });
       setIsEditingName(false);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to rename group');
+      setError(err.response?.data?.message || err.message || 'Failed to rename group');
     } finally {
       setLoadingAction(false);
     }
@@ -82,7 +82,7 @@ const GroupInfoModal = ({ isOpen, onClose, conversation }) => {
       // Remove from available users list
       setAvailableUsers((prev) => prev.filter((u) => u._id !== userIdToAdd));
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to add member');
+      setError(err.response?.data?.message || err.message || 'Failed to add member');
     } finally {
       setAddingUserId(null);
     }
@@ -98,15 +98,18 @@ const GroupInfoModal = ({ isOpen, onClose, conversation }) => {
     try {
       await updateGroup(conversation._id, { removeMemberId: memberId });
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to remove member');
+      setError(err.response?.data?.message || err.message || 'Failed to remove member');
     } finally {
       setLoadingAction(false);
     }
   };
 
-  // Filter candidate users strictly by username (name), ignoring email completely
-  const filteredUsers = availableUsers.filter((u) =>
-    u.name?.toLowerCase().includes(searchQuery.toLowerCase().trim())
+  // Filter candidate users by username or display name, ignoring email
+  const normalizedQuery = searchQuery.toLowerCase().trim().replace(/^@/, '');
+  const filteredUsers = availableUsers.filter(
+    (u) =>
+      u.username?.toLowerCase().includes(normalizedQuery) ||
+      u.name?.toLowerCase().includes(normalizedQuery)
   );
 
   return (
@@ -145,6 +148,15 @@ const GroupInfoModal = ({ isOpen, onClose, conversation }) => {
                     type="text"
                     value={groupName}
                     onChange={(e) => setGroupName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleRenameGroup();
+                      } else if (e.key === 'Escape') {
+                        setGroupName(conversation.name || '');
+                        setIsEditingName(false);
+                      }
+                    }}
                     className="w-full bg-cream border border-ink-border text-ink text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-terracotta"
                     autoFocus
                   />
@@ -163,7 +175,10 @@ const GroupInfoModal = ({ isOpen, onClose, conversation }) => {
 
             {isAdmin && !isEditingName && (
               <button
-                onClick={() => setIsEditingName(true)}
+                onClick={() => {
+                  setGroupName(conversation.name || '');
+                  setIsEditingName(true);
+                }}
                 className="p-1.5 text-ink-muted hover:text-terracotta rounded-lg hover:bg-sand-dark cursor-pointer"
                 title="Rename group"
               >

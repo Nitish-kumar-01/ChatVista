@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import chatService from '../services/chatService';
 import { useSocket } from './SocketContext';
 import { useAuth } from './AuthContext';
@@ -15,6 +15,19 @@ export const ChatProvider = ({ children }) => {
   const [unreadCounts, setUnreadCounts] = useState({});
   const [loadingConversations, setLoadingConversations] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
+
+  // Refs for reading current active conversation and conversation list inside socket callbacks
+  // without nesting setState/side effects inside React state updaters (StrictMode safe)
+  const activeConversationIdRef = useRef(null);
+  const conversationsRef = useRef([]);
+
+  useEffect(() => {
+    activeConversationIdRef.current = activeConversation?._id || null;
+  }, [activeConversation]);
+
+  useEffect(() => {
+    conversationsRef.current = conversations;
+  }, [conversations]);
 
   // Helper to reorder conversation to the top
   const bumpConversationToTop = (convList, conversationId, lastMsg = null) => {
@@ -64,6 +77,7 @@ export const ChatProvider = ({ children }) => {
       }
 
       setActiveConversation(conv);
+      activeConversationIdRef.current = conv._id;
       setLoadingMessages(true);
 
       // Clear unread count for this conversation
@@ -79,11 +93,16 @@ export const ChatProvider = ({ children }) => {
 
       try {
         const history = await chatService.getMessages(conv._id);
-        setMessages(history);
+        // Guard against race condition when switching conversations rapidly
+        if (activeConversationIdRef.current === conv._id) {
+          setMessages(history);
+        }
       } catch (err) {
         console.error('Failed to load messages:', err.message);
       } finally {
-        setLoadingMessages(false);
+        if (activeConversationIdRef.current === conv._id) {
+          setLoadingMessages(false);
+        }
       }
     },
     [socket]
@@ -148,10 +167,12 @@ export const ChatProvider = ({ children }) => {
   const sendMessage = async (content) => {
     if (!activeConversation || !content.trim()) return;
 
+    const targetConvId = activeConversation._id;
+    const cleanText = content.trim();
     const tempId = `temp-${Date.now()}`;
     const optimisticMessage = {
       _id: tempId,
-      conversationId: activeConversation._id,
+      conversationId: targetConvId,
       sender: {
         _id: user._id,
         name: user.name,
@@ -159,7 +180,7 @@ export const ChatProvider = ({ children }) => {
         avatarUrl: user.avatarUrl,
         email: user.email,
       },
-      content: content.trim(),
+      content: cleanText,
       createdAt: new Date().toISOString(),
       isOptimistic: true,
     };
@@ -167,28 +188,35 @@ export const ChatProvider = ({ children }) => {
     // Optimistic UI update
     setMessages((prev) => [...prev, optimisticMessage]);
 
-    // Bump active conversation to top of list
+    // Bump target conversation to top of list
     setConversations((prev) =>
-      bumpConversationToTop(prev, activeConversation._id, optimisticMessage)
+      bumpConversationToTop(prev, targetConvId, optimisticMessage)
     );
 
     // If socket is connected, emit send_message
     if (socket && socket.connected) {
       socket.emit(
         'send_message',
-        { conversationId: activeConversation._id, content: content.trim() },
+        { conversationId: targetConvId, content: cleanText },
         (response) => {
           if (response?.status === 'ok' && response.message) {
-            setMessages((prev) =>
-              prev.map((m) => (m._id === tempId ? response.message : m))
-            );
+            if (activeConversationIdRef.current === targetConvId) {
+              setMessages((prev) =>
+                prev.map((m) => (m._id === tempId ? response.message : m))
+              );
+            }
             setConversations((prev) =>
               prev.map((c) =>
-                c._id === activeConversation._id
+                c._id === targetConvId
                   ? { ...c, lastMessage: response.message }
                   : c
               )
             );
+          } else if (response?.error) {
+            console.error('Socket send_message rejected:', response.error);
+            if (activeConversationIdRef.current === targetConvId) {
+              setMessages((prev) => prev.filter((m) => m._id !== tempId));
+            }
           }
         }
       );
@@ -196,22 +224,26 @@ export const ChatProvider = ({ children }) => {
       // Fallback to REST endpoint
       try {
         const savedMessage = await chatService.sendMessage(
-          activeConversation._id,
-          content.trim()
+          targetConvId,
+          cleanText
         );
-        setMessages((prev) =>
-          prev.map((m) => (m._id === tempId ? savedMessage : m))
-        );
+        if (activeConversationIdRef.current === targetConvId) {
+          setMessages((prev) =>
+            prev.map((m) => (m._id === tempId ? savedMessage : m))
+          );
+        }
         setConversations((prev) =>
           prev.map((c) =>
-            c._id === activeConversation._id
+            c._id === targetConvId
               ? { ...c, lastMessage: savedMessage }
               : c
           )
         );
       } catch (err) {
         console.error('Failed to send message via REST fallback:', err.message);
-        setMessages((prev) => prev.filter((m) => m._id !== tempId));
+        if (activeConversationIdRef.current === targetConvId) {
+          setMessages((prev) => prev.filter((m) => m._id !== tempId));
+        }
       }
     }
   };
@@ -222,49 +254,81 @@ export const ChatProvider = ({ children }) => {
 
     // Incoming messages
     const handleReceiveMessage = (newMessage) => {
-      setActiveConversation((currentActive) => {
-        // If message is for the currently open conversation
-        if (currentActive && currentActive._id === newMessage.conversationId) {
-          setMessages((prev) => {
-            const exists = prev.some(
-              (m) =>
-                m._id === newMessage._id ||
-                (m.isOptimistic && m.content === newMessage.content && m.sender._id === newMessage.sender._id)
-            );
-            if (exists) {
-              return prev.map((m) =>
-                m.isOptimistic && m.content === newMessage.content ? newMessage : m
-              );
-            }
-            return [...prev, newMessage];
-          });
-        } else {
-          // If message is for a different conversation, increment unread count!
-          setUnreadCounts((prev) => ({
-            ...prev,
-            [newMessage.conversationId]: (prev[newMessage.conversationId] || 0) + 1,
-          }));
-        }
-        return currentActive;
-      });
+      const isCurrentActive = activeConversationIdRef.current === newMessage.conversationId;
+      const isOwnMessage = newMessage.sender?._id?.toString() === user?._id?.toString();
 
-      // Dynamically bump the conversation to top of list
+      if (isCurrentActive) {
+        setMessages((prev) => {
+          const exists = prev.some(
+            (m) =>
+              m._id === newMessage._id ||
+              (m.isOptimistic &&
+                m.content === newMessage.content &&
+                m.sender?._id === newMessage.sender?._id)
+          );
+          if (exists) {
+            return prev.map((m) =>
+              m.isOptimistic &&
+              m.content === newMessage.content &&
+              m.sender?._id === newMessage.sender?._id
+                ? newMessage
+                : m
+            );
+          }
+          return [...prev, newMessage];
+        });
+      } else if (!isOwnMessage) {
+        // Increment unread counter outside any other state updater
+        setUnreadCounts((prev) => ({
+          ...prev,
+          [newMessage.conversationId]: (prev[newMessage.conversationId] || 0) + 1,
+        }));
+      }
+
+      // Dynamically bump the conversation to top of list or fetch if new
+      const convExists = conversationsRef.current.some(
+        (c) => c._id === newMessage.conversationId
+      );
+      if (convExists) {
+        setConversations((prev) =>
+          bumpConversationToTop(prev, newMessage.conversationId, newMessage)
+        );
+      } else {
+        fetchConversations();
+      }
+    };
+
+    // Newly created group or direct conversation notification
+    const handleNewConversation = (newConv) => {
+      if (!newConv?._id) return;
+      socket.emit('join_conversation', newConv._id);
       setConversations((prev) => {
-        const exists = prev.some((c) => c._id === newMessage.conversationId);
-        if (exists) {
-          return bumpConversationToTop(prev, newMessage.conversationId, newMessage);
-        } else {
-          fetchConversations();
-          return prev;
-        }
+        if (prev.some((c) => c._id === newConv._id)) return prev;
+        return [newConv, ...prev];
       });
     };
 
-    // Real-time group updates
+    // Real-time group updates (rename, add/remove member)
     const handleGroupUpdated = (updatedGroup) => {
-      setConversations((prev) =>
-        prev.map((c) => (c._id === updatedGroup._id ? updatedGroup : c))
+      const stillMember = updatedGroup.members?.some(
+        (m) => m._id?.toString() === user?._id?.toString()
       );
+
+      if (!stillMember) {
+        setConversations((prev) => prev.filter((c) => c._id !== updatedGroup._id));
+        if (activeConversationIdRef.current === updatedGroup._id) {
+          setActiveConversation(null);
+          setMessages([]);
+        }
+        return;
+      }
+
+      socket.emit('join_conversation', updatedGroup._id);
+      setConversations((prev) => {
+        const exists = prev.some((c) => c._id === updatedGroup._id);
+        if (!exists) return [updatedGroup, ...prev];
+        return prev.map((c) => (c._id === updatedGroup._id ? updatedGroup : c));
+      });
       setActiveConversation((currentActive) => {
         if (currentActive && currentActive._id === updatedGroup._id) {
           return updatedGroup;
@@ -353,15 +417,19 @@ export const ChatProvider = ({ children }) => {
     };
 
     socket.on('receive_message', handleReceiveMessage);
+    socket.on('new_conversation', handleNewConversation);
+    socket.on('new_group_created', handleNewConversation);
     socket.on('group_updated', handleGroupUpdated);
     socket.on('user_profile_updated', handleUserProfileUpdated);
 
     return () => {
       socket.off('receive_message', handleReceiveMessage);
+      socket.off('new_conversation', handleNewConversation);
+      socket.off('new_group_created', handleNewConversation);
       socket.off('group_updated', handleGroupUpdated);
       socket.off('user_profile_updated', handleUserProfileUpdated);
     };
-  }, [socket, fetchConversations]);
+  }, [socket, fetchConversations, user?._id]);
 
   return (
     <ChatContext.Provider

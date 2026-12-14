@@ -14,29 +14,24 @@ const NewGroupModal = ({ isOpen, onClose }) => {
   const [groupName, setGroupName] = useState('');
   const [search, setSearch] = useState('');
   const [availableUsers, setAvailableUsers] = useState([]);
-  const [selectedUserIds, setSelectedUserIds] = useState([]);
+  const [selectedUsers, setSelectedUsers] = useState([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!isOpen) {
-      setGroupName('');
-      setSearch('');
-      setSelectedUserIds([]);
-      setError('');
-      return;
-    }
+    if (!isOpen) return;
 
+    let cancelled = false;
     const loadUsers = async () => {
       setLoadingUsers(true);
       try {
         const users = await chatService.getUsers(search);
-        setAvailableUsers(users);
+        if (!cancelled) setAvailableUsers(users);
       } catch (err) {
         console.error('Failed to load users for group modal:', err.message);
       } finally {
-        setLoadingUsers(false);
+        if (!cancelled) setLoadingUsers(false);
       }
     };
 
@@ -44,17 +39,30 @@ const NewGroupModal = ({ isOpen, onClose }) => {
       loadUsers();
     }, 200);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [isOpen, search]);
 
   if (!isOpen) return null;
 
-  const toggleUserSelection = (userId) => {
-    if (selectedUserIds.includes(userId)) {
-      setSelectedUserIds(selectedUserIds.filter((id) => id !== userId));
-    } else {
-      setSelectedUserIds([...selectedUserIds, userId]);
-    }
+  const handleClose = () => {
+    setGroupName('');
+    setSearch('');
+    setSelectedUsers([]);
+    setError('');
+    onClose();
+  };
+
+  const toggleUserSelection = (targetUser) => {
+    setSelectedUsers((prev) => {
+      const exists = prev.some((u) => u._id === targetUser._id);
+      if (exists) {
+        return prev.filter((u) => u._id !== targetUser._id);
+      }
+      return [...prev, targetUser];
+    });
   };
 
   const handleCreateGroup = async (e) => {
@@ -65,16 +73,19 @@ const NewGroupModal = ({ isOpen, onClose }) => {
       return setError('Please enter a group name');
     }
 
-    if (selectedUserIds.length < 1) {
+    if (selectedUsers.length < 1) {
       return setError('Please select at least 1 member for the group');
     }
 
     setCreating(true);
     try {
-      await createGroup(groupName.trim(), selectedUserIds);
-      onClose();
+      await createGroup(
+        groupName.trim(),
+        selectedUsers.map((u) => u._id)
+      );
+      handleClose();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to create group');
+      setError(err.response?.data?.message || err.message || 'Failed to create group');
     } finally {
       setCreating(false);
     }
@@ -90,7 +101,7 @@ const NewGroupModal = ({ isOpen, onClose }) => {
             <span>Create New Group</span>
           </div>
           <button
-            onClick={onClose}
+            onClick={handleClose}
             className="p-1 text-ink-muted hover:text-ink rounded-lg hover:bg-sand transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -120,26 +131,23 @@ const NewGroupModal = ({ isOpen, onClose }) => {
         </div>
 
         {/* Selected Members Badges */}
-        {selectedUserIds.length > 0 && (
+        {selectedUsers.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5 max-h-20 overflow-y-auto p-1">
-            {selectedUserIds.map((userId) => {
-              const u = availableUsers.find((user) => user._id === userId);
-              return (
-                <span
-                  key={userId}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-sand border border-ink-border text-ink rounded-lg text-xs"
+            {selectedUsers.map((u) => (
+              <span
+                key={u._id}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-sand border border-ink-border text-ink rounded-lg text-xs"
+              >
+                <span>{u.name || 'User'}</span>
+                <button
+                  type="button"
+                  onClick={() => toggleUserSelection(u)}
+                  className="hover:text-rose-600 text-ink-muted cursor-pointer"
                 >
-                  <span>{u?.name || 'User'}</span>
-                  <button
-                    type="button"
-                    onClick={() => toggleUserSelection(userId)}
-                    className="hover:text-rose-600 text-ink-muted cursor-pointer"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </span>
-              );
-            })}
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
           </div>
         )}
 
@@ -168,11 +176,11 @@ const NewGroupModal = ({ isOpen, onClose }) => {
             </div>
           ) : (
             availableUsers.map((u) => {
-              const isSelected = selectedUserIds.includes(u._id);
+              const isSelected = selectedUsers.some((sel) => sel._id === u._id);
               return (
                 <div
                   key={u._id}
-                  onClick={() => toggleUserSelection(u._id)}
+                  onClick={() => toggleUserSelection(u)}
                   className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${isSelected
                       ? 'bg-sand-dark border-terracotta text-ink'
                       : 'bg-sand hover:bg-sand-dark border-ink-border/50 text-ink'
@@ -204,7 +212,7 @@ const NewGroupModal = ({ isOpen, onClose }) => {
         <div className="mt-4 pt-4 border-t border-ink-border flex justify-end gap-2">
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="px-4 py-2 text-xs font-medium text-ink-muted hover:text-ink rounded-xl hover:bg-sand transition-colors cursor-pointer"
           >
             Cancel
@@ -212,11 +220,11 @@ const NewGroupModal = ({ isOpen, onClose }) => {
           <button
             type="button"
             onClick={handleCreateGroup}
-            disabled={creating || !groupName.trim() || selectedUserIds.length === 0}
+            disabled={creating || !groupName.trim() || selectedUsers.length === 0}
             className="px-4 py-2 bg-terracotta hover:bg-terracotta-hover disabled:bg-sand disabled:text-ink-faint text-white text-xs font-medium rounded-xl flex items-center gap-2 transition-all shadow-sm cursor-pointer disabled:cursor-not-allowed"
           >
             {creating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            <span>Create Group ({selectedUserIds.length})</span>
+            <span>Create Group ({selectedUsers.length})</span>
           </button>
         </div>
       </div>

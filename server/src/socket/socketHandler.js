@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const cookie = require('cookie');
+const mongoose = require('mongoose');
 const User = require('../models/User');
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
@@ -74,20 +75,40 @@ const initSocket = (io) => {
       }
     }
 
+    // Join personal user room for direct notifications (new groups, background messages)
+    socket.join(`user_${userId}`);
+
+    // Auto-join all conversation rooms the user belongs to so unread badges & sorting work immediately
+    try {
+      const userConversations = await Conversation.find({ members: socket.user._id }).select('_id');
+      userConversations.forEach((conv) => {
+        socket.join(conv._id.toString());
+      });
+    } catch (err) {
+      console.error('Error auto-joining conversation rooms:', err.message);
+    }
+
     // Send initial array of online user IDs to the connected client
     socket.emit('online_users', Array.from(onlineUsers.keys()));
 
     // --- Room Management ---
-    socket.on('join_conversation', (conversationId) => {
-      if (!conversationId) return;
-      socket.join(conversationId);
-      console.log(`Socket ${socket.id} joined room: ${conversationId}`);
+    socket.on('join_conversation', async (conversationId) => {
+      if (!conversationId || !mongoose.Types.ObjectId.isValid(conversationId)) return;
+      try {
+        const isMember = await Conversation.exists({
+          _id: conversationId,
+          members: socket.user._id,
+        });
+        if (!isMember) return;
+        socket.join(conversationId.toString());
+      } catch (err) {
+        console.error('Error joining conversation room:', err.message);
+      }
     });
 
     socket.on('leave_conversation', (conversationId) => {
       if (!conversationId) return;
-      socket.leave(conversationId);
-      console.log(`Socket ${socket.id} left room: ${conversationId}`);
+      socket.leave(conversationId.toString());
     });
 
     // --- Typing Indicators ---
@@ -119,9 +140,9 @@ const initSocket = (io) => {
       try {
         const { conversationId, content } = data;
 
-        if (!conversationId || !content || !content.trim()) {
+        if (!conversationId || !mongoose.Types.ObjectId.isValid(conversationId) || !content || !content.trim()) {
           if (typeof ack === 'function') {
-            return ack({ error: 'Conversation ID and non-empty content required' });
+            return ack({ error: 'Valid conversation ID and non-empty content required' });
           }
           return;
         }
@@ -164,8 +185,12 @@ const initSocket = (io) => {
           'name email username avatarUrl bio'
         );
 
-        // Broadcast to all sockets in conversation room
-        io.to(conversationId).emit('receive_message', populatedMessage);
+        // Broadcast to conversation room and each member's personal room (Socket.io deduplicates per socket)
+        const targetRooms = [
+          conversationId.toString(),
+          ...conversation.members.map((memberId) => `user_${memberId.toString()}`),
+        ];
+        io.to(targetRooms).emit('receive_message', populatedMessage);
 
         if (typeof ack === 'function') {
           ack({ status: 'ok', message: populatedMessage });

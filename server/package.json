@@ -1,7 +1,7 @@
 {
-  "name": "mern-chat-server",
+  "name": "chatvista-server",
   "version": "1.0.0",
-  "description": "Backend server for MERN Real-Time Chat Application",
+  "description": "Backend server for ChatVista real-time chat application",
   "main": "server.js",
   "type": "commonjs",
   "scripts": {

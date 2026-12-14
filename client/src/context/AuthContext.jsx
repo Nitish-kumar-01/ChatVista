@@ -15,7 +15,7 @@ export const AuthProvider = ({ children }) => {
         const currentUser = await authService.getMe();
         const storedToken = localStorage.getItem('token');
         setUser({ ...currentUser, token: currentUser.token || storedToken });
-      } catch (err) {
+      } catch {
         // User not logged in or token expired - silent catch
         localStorage.removeItem('token');
         setUser(null);
@@ -28,7 +28,7 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   // Signup action
-  const signup = async (payloadOrName, email, password, username, bio, avatarFile) => {
+  const signup = async (payloadOrName, email, password, username, bio) => {
     setLoading(true);
     setError(null);
     try {

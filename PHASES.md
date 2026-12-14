@@ -15,7 +15,7 @@ This document outlines the step-by-step implementation plan for the **MERN Real-
 | **Phase 5** | Group Chat | Group creation, member add/remove, admin checks, group message broadcast | NewGroupModal, Group member list management UI, sender names on messages | ✅ Completed |
 | **Phase 6** | Polish & UX | Input sanitization, validation, recent conversation sorting, unread counters | Unread badge/counter, auto-scroll chat window, responsive layout (mobile) | ✅ Completed |
 | **Phase 6.5** | User Profiles & Editorial UI | Username/bio models, ImageKit cloud avatars (JPG only <2MB), PATCH /api/users/me | ProfileModal, UserProfileModal popover, Lightbox preview, editorial UI refinements | ✅ Completed |
-| **Phase 7** | Deployment | Render Web Service config, CORS credentials, production env configuration | Vercel frontend config, environment variables, end-to-end live testing | ✅ Completed |
+| **Phase 7** | Deployment | Platform-agnostic production server, CORS credentials, optional static SPA serving | Production build (`dist/`), environment-aware API/Socket URLs | 🚧 Ready to Deploy |
 
 ---
 
@@ -269,29 +269,27 @@ Empower users to customize their personal identity with a unique username (`@use
 ## Phase 7: Deployment
 
 ### Goal
-Deploy backend web service to Render, frontend application to Vercel, connect production MongoDB Atlas database, and verify cross-origin cookies, Bearer token authentication, and live WebSockets.
+Deploy the backend service, frontend SPA, and MongoDB database using your chosen hosting strategy (single-origin full-stack server or split frontend/backend hosting), and verify cross-origin/cookie auth and live WebSockets.
 
-### Backend Scope (Render)
+### Backend Scope (`/server`)
 - Root directory `/server`.
 - Build command: `npm install`, Start command: `node server.js`.
-- Live Backend URL: `https://chat-app-ygvp.onrender.com`.
-- Environment variables: `PORT=5000`, `MONGO_URI`, `JWT_SECRET`, `CLIENT_URL=https://chat-app-phi-five-zoj1xpxkxv.vercel.app`, `NODE_ENV=production`, `IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_PRIVATE_KEY`, `IMAGEKIT_URL_ENDPOINT`.
-- MongoDB Atlas Network Access: Whitelisted `0.0.0.0/0` (allow from anywhere) to accept Render cloud connections.
+- Environment variables: `PORT=5000`, `MONGO_URI`, `JWT_SECRET`, `CLIENT_URL`, `NODE_ENV=production`, `IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_PRIVATE_KEY`, `IMAGEKIT_URL_ENDPOINT`.
 - Health Check route: `GET /api/health` returning 200 OK.
-- CORS & Auth: `credentials: true` allowing Vercel domain; `authMiddleware` accepting both `httpOnly` cookie and `Authorization: Bearer <token>`.
+- CORS & Auth: `credentials: true` allowing configured `CLIENT_URL` origin(s); `authMiddleware` accepting both `httpOnly` cookie and `Authorization: Bearer <token>`.
+- Single-origin support: Automatically serves `../client/dist` in production if built locally alongside `/server`.
 
-### Frontend Scope (Vercel)
+### Frontend Scope (`/client`)
 - Root directory `/client`.
 - Build command: `npm run build`, Output directory: `dist`.
-- Live Frontend URL: `https://chat-app-phi-five-zoj1xpxkxv.vercel.app/`.
-- Environment variables: `VITE_API_URL=https://chat-app-ygvp.onrender.com/api`, `VITE_SOCKET_URL=https://chat-app-ygvp.onrender.com`.
+- Environment variables (required only for split-origin hosting): `VITE_API_URL`, `VITE_SOCKET_URL` (defaults to `/api` and `window.location.origin` in production).
 - Cross-Domain Auth: Axios request interceptor attaching Bearer token from `localStorage` as a fallback against third-party cookie restrictions.
 
 ### Verification & Testing
-1. Verified live backend health check endpoint (`GET https://chat-app-ygvp.onrender.com/api/health`) returns 200 OK with uptime.
-2. Sign up and log in on live Vercel domain.
-3. Verified cross-origin contact discovery: `GET /api/users` successfully retrieves registered contacts via Bearer token authorization.
-4. Tested live bidirectional messaging and socket room broadcast across devices.
+1. Verify backend health check endpoint (`GET /api/health`) returns 200 OK with uptime.
+2. Sign up and log in on your deployed domain.
+3. Verify contact discovery (`GET /api/users`) retrieves registered contacts.
+4. Test live bidirectional messaging and socket room broadcast across devices.
 
 ### Suggested Git Commit
 `chore: phase 7 - production deployment configuration and live verification`

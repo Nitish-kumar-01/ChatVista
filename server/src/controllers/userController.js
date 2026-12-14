@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const User = require('../models/User');
 const { isConfigured, getImageKit } = require('../config/imagekit');
 const { sanitizeInput } = require('../utils/sanitize');
@@ -17,12 +18,12 @@ const getUsers = async (req, res) => {
       _id: { $ne: currentUserId },
     };
 
-    // If search term provided, match across name or username
+    // If search term provided, escape regex metacharacters and match across name or username
     if (search && search.trim()) {
-      const term = search.trim();
+      const escapedTerm = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       query.$or = [
-        { name: new RegExp(term, 'i') },
-        { username: new RegExp(term, 'i') },
+        { name: new RegExp(escapedTerm, 'i') },
+        { username: new RegExp(escapedTerm, 'i') },
       ];
     }
 
@@ -46,6 +47,9 @@ const getUsers = async (req, res) => {
 const getUserById = async (req, res) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid user ID' });
+    }
     const user = await User.findById(id).select('-passwordHash');
 
     if (!user) {
@@ -128,6 +132,9 @@ const updateProfile = async (req, res) => {
     res.status(200).json(updatedUser);
   } catch (error) {
     console.error('updateProfile error:', error.message);
+    if (error.name === 'ValidationError' || error.code === 11000) {
+      return res.status(400).json({ message: error.message || 'Invalid profile data' });
+    }
     res.status(500).json({ message: error.message || 'Failed to update profile' });
   }
 };

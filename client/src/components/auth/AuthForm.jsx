@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import Avatar from '../common/Avatar';
@@ -10,7 +10,6 @@ import {
   Loader2,
   AlertCircle,
   Camera,
-  AtSign,
 } from 'lucide-react';
 
 /**
@@ -37,6 +36,15 @@ const AuthForm = ({ mode }) => {
   const [submitting, setSubmitting] = useState(false);
 
   const fileInputRef = useRef(null);
+  const previewUrlRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+      }
+    };
+  }, []);
 
   const handleChange = (e) => {
     if (localError) setLocalError('');
@@ -60,8 +68,13 @@ const AuthForm = ({ mode }) => {
       return setLocalError('Avatar image size must be under 2MB.');
     }
 
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+    }
+    const objectUrl = URL.createObjectURL(file);
+    previewUrlRef.current = objectUrl;
     setAvatarFile(file);
-    setAvatarPreview(URL.createObjectURL(file));
+    setAvatarPreview(objectUrl);
   };
 
   const handleSubmit = async (e) => {
@@ -124,8 +137,8 @@ const AuthForm = ({ mode }) => {
         await login(formData.email.trim(), formData.password);
       }
       navigate('/chat');
-    } catch (err) {
-      // Error handled by AuthContext or caught here
+    } catch {
+      // Error handled by AuthContext
     } finally {
       setSubmitting(false);
     }

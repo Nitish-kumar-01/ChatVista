@@ -35,7 +35,7 @@ const Sidebar = () => {
             <MessageSquare className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-base font-bold text-ink tracking-tight">Messages</h1>
+            <h1 className="text-base font-bold text-ink tracking-tight font-serif">ChatVista</h1>
             <p className="text-[11px] text-ink-muted">Direct & Groups</p>
           </div>
         </div>
@@ -148,21 +148,27 @@ const Sidebar = () => {
       </div>
 
       {/* Modals */}
-      <NewChatModal
-        isOpen={isNewChatOpen}
-        onClose={() => setIsNewChatOpen(false)}
-        onSelectUser={startDirectChat}
-      />
+      {isNewChatOpen && (
+        <NewChatModal
+          isOpen={isNewChatOpen}
+          onClose={() => setIsNewChatOpen(false)}
+          onSelectUser={startDirectChat}
+        />
+      )}
 
-      <NewGroupModal
-        isOpen={isNewGroupOpen}
-        onClose={() => setIsNewGroupOpen(false)}
-      />
+      {isNewGroupOpen && (
+        <NewGroupModal
+          isOpen={isNewGroupOpen}
+          onClose={() => setIsNewGroupOpen(false)}
+        />
+      )}
 
-      <ProfileModal
-        isOpen={isProfileOpen}
-        onClose={() => setIsProfileOpen(false)}
-      />
+      {isProfileOpen && (
+        <ProfileModal
+          isOpen={isProfileOpen}
+          onClose={() => setIsProfileOpen(false)}
+        />
+      )}
     </aside>
   );
 };

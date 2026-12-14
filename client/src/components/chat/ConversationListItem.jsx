@@ -2,7 +2,6 @@ import React from 'react';
 import { Users } from 'lucide-react';
 import { useSocket } from '../../context/SocketContext';
 import { useChat } from '../../context/ChatContext';
-import OnlineStatusDot from './OnlineStatusDot';
 import Avatar from '../common/Avatar';
 
 /**

@@ -1,7 +1,7 @@
 # AGENTS.md — AI Agent Operating Guidelines & Rules
 
 ## 1. Project Overview & Sources of Truth
-- **Project**: Real-Time Chat Web Application (MERN + Socket.io).
+- **Project**: ChatVista — Real-Time Chat Web Application (MERN + Socket.io).
 - **Core PRDs**:
   - `PRD_MERN_Chat_App.md` (Backend models, endpoints, socket events, deployment)
   - `PRD_Frontend_Chat_App.md` (Frontend pages, components, state management, UI behaviors)
@@ -14,15 +14,12 @@
 - **Backend**: Node.js, Express, MongoDB (Mongoose), Socket.io, JWT (stored in httpOnly cookie with Authorization Bearer header fallback), bcryptjs, Multer memory storage.
 - **Frontend**: React 19 (Vite), Tailwind CSS (Warm & Editorial palette), Socket.io-client, Axios (with Bearer interceptor), React Router, Context API.
 - **Cloud Storage**: ImageKit (Node.js SDK) for persistent avatar hosting (strictly JPG/JPEG only under 2MB).
-- **Live Production Deployment**:
-  - Backend: Render Web Service (`https://chat-app-ygvp.onrender.com`).
-  - Frontend: Vercel SPA (`https://chat-app-phi-five-zoj1xpxkxv.vercel.app/`).
-  - Database: MongoDB Atlas (`chatapp.lfk1c9a.mongodb.net`).
+- **Deployment Configuration**: Platform-agnostic (supports single-origin Node/Express static serving or split frontend/backend hosting via environment variables).
 
 ---
 
 ## 3. Remote Repository & Version Control Rules
-- **GitHub Repository**: `https://github.com/hemantdad3/Chat-App.git`
+- **GitHub Repository**: `https://github.com/Nitish-kumar-01/ChatVista.git`
 - **Mandatory Git Workflow**:
   1. After every completed phase or verified major update, stage the changes.
   2. Create a clean, conventional commit message reflecting the delivered phase/feature:
@@ -36,7 +33,7 @@
 ---
 
 ## 4. 7-Phase Execution Workflow
-All phases across backend and frontend are 100% delivered and verified live in production:
+All core application phases (1–6.5) are complete and ready for fresh deployment:
 
 1. **Phase 1: Setup & Scaffolding** — Directory structure, dependencies, `.env` config, MongoDB connection, Vite + Tailwind frontend. (✅ Completed)
 2. **Phase 2: Authentication** — Signup, login, logout, JWT middleware, Authorization Bearer tokens & httpOnly cookies, protected routes. (✅ Completed)
@@ -45,7 +42,7 @@ All phases across backend and frontend are 100% delivered and verified live in p
 5. **Phase 5: Group Chat** — Group creation, admin member management, group socket broadcasts. (✅ Completed)
 6. **Phase 6: Polish & UX** — Unread badges, dynamic sorting by recent message, input validation/sanitization, responsive mobile layout. (✅ Completed)
 7. **Phase 6.5: User Profiles & Editorial UI** — ProfileModal, UserProfileModal, Lightbox preview, ImageKit avatars, editorial UI polish. (✅ Completed)
-8. **Phase 7: Deployment** — Render Web Service, Vercel frontend, MongoDB Atlas network whitelist, cross-origin Bearer token auth, live verification. (✅ Completed)
+8. **Phase 7: Deployment** — Ready for fresh deployment configuration (environment variables, CORS, and optional single-origin static serving). (🚧 Ready to Deploy)
 
 ---
 

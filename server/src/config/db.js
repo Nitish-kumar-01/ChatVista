@@ -5,7 +5,7 @@ const mongoose = require('mongoose');
  * Attempts primary MONGO_URI, then falls back to local MongoDB if primary fails.
  */
 const connectDB = async () => {
-  const primaryUri = process.env.MONGO_URI || 'mongodb://localhost:27017/chat_app';
+  const primaryUri = process.env.MONGO_URI || 'mongodb://localhost:27017/chatvista';
   try {
     const conn = await mongoose.connect(primaryUri, {
       serverSelectionTimeoutMS: 10000,
@@ -17,7 +17,7 @@ const connectDB = async () => {
     if (process.env.NODE_ENV !== 'production') {
       try {
         console.log('[MongoDB] Trying local fallback...');
-        const localUri = 'mongodb://127.0.0.1:27017/chat_app';
+        const localUri = 'mongodb://127.0.0.1:27017/chatvista';
         const conn = await mongoose.connect(localUri, {
           serverSelectionTimeoutMS: 3000,
         });

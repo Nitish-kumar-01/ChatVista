@@ -155,29 +155,27 @@ A web-based real-time messaging application built on the MERN stack (MongoDB, Ex
 
 ## 12. Deployment
 
-**Target:** Backend on Render (web service), Frontend on Vercel, Database on MongoDB Atlas.
-### 12.1 Backend Deployment (Render)
-- Web Service on Render running persistent Node.js process (`node server.js`).
-- Live URL: `https://chat-app-ygvp.onrender.com`
+**Target:** Platform-agnostic — supports both single-origin full-stack deployment (Express serving `client/dist`) and split frontend/backend hosting.
+### 12.1 Backend Deployment
+- Persistent Node.js process (`node server.js`) supporting HTTP REST and WebSocket connections.
 - Environment variables: `PORT`, `MONGO_URI`, `JWT_SECRET`, `CLIENT_URL`, `NODE_ENV=production`, `IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_PRIVATE_KEY`, `IMAGEKIT_URL_ENDPOINT`.
 - Health check route: `GET /api/health` returns `200 OK`.
+- Trust proxy enabled (`app.set('trust proxy', 1)`) for reverse proxies and load balancers.
 
-### 12.2 Frontend Deployment (Vercel)
-- Static SPA deployed on Vercel with edge caching.
-- Live URL: `https://chat-app-phi-five-zoj1xpxkxv.vercel.app/`
-- SPA rewrites configured in `vercel.json` (`/(.*)` -> `/`) to prevent 404s on deep links.
-- Environment variables: `VITE_API_URL=https://chat-app-ygvp.onrender.com/api`, `VITE_SOCKET_URL=https://chat-app-ygvp.onrender.com`.
+### 12.2 Frontend Deployment
+- Static SPA built via `npm run build` (`client/dist`).
+- Can be served directly by Express in production (`server.js` auto-detects `../client/dist` when `NODE_ENV=production`) or hosted on any static/CDN host with SPA fallback to `index.html`.
+- Optional environment variables for split-origin hosting: `VITE_API_URL`, `VITE_SOCKET_URL` (defaults to `/api` and `window.location.origin` in production).
 
 ### 12.3 Cross-Origin / Auth Config & Bearer Fallback
-- CORS configured on Express server: `origin: process.env.CLIENT_URL` with `credentials: true`.
+- CORS configured on Express server: `origin: process.env.CLIENT_URL` (supports comma-separated origins) with `credentials: true`.
 - Dual-auth strategy:
   - Primary: `httpOnly` cookie with `sameSite: 'none'` and `secure: true` for HTTPS transmissions.
-  - Cross-Origin Fallback: Axios request interceptor attaches `Authorization: Bearer <token>` from `localStorage` on all API requests, overcoming third-party cookie restrictions between disparate domains (`.vercel.app` vs `.onrender.com`).
+  - Cross-Origin Fallback: Axios request interceptor attaches `Authorization: Bearer <token>` from `localStorage` on all API requests, supporting split-domain deployments where browsers restrict third-party cookies.
   - Socket.io handshake checks both cookies and `socket.handshake.auth.token`.
 
-### 12.4 Known Trade-offs
-- Cold starts on Render free tier mean the first request after 15 minutes of idle time may take ~50 seconds while the container spins up.
-- Cloud avatars stored permanently on ImageKit CDN, eliminating disk-persistence concerns on Render's ephemeral containers.
+### 12.4 Avatar Persistence
+- Cloud avatars stored permanently on ImageKit CDN, eliminating local disk-persistence concerns across container restarts or ephemeral hosts.
 
 ## 13. Open Questions / Future Enhancements
 - Media/file sharing (chat attachments)
@@ -199,7 +197,7 @@ Allow authenticated users to customize their profile identity with a unique user
 - `bio`: String, max 150 characters, defaults to empty string, trimmed.
 
 ### 14.3 ImageKit Cloud Storage Architecture
-- **Why ImageKit:** Render free tier uses ephemeral containers where local filesystem changes are wiped across redeploys/restarts. Cloud storage provides permanent image persistence and global CDN delivery.
+- **Why ImageKit:** Cloud storage provides permanent image persistence and global CDN delivery across container restarts and ephemeral hosting environments.
 - **Backend Upload Pattern:**
   - Client uploads avatar via `multipart/form-data` to `POST /api/users/avatar` (or during registration to `POST /api/auth/signup`).
   - Multer middleware with `memoryStorage()` buffers file in memory.

@@ -21,18 +21,31 @@ const ProfileModal = ({ isOpen, onClose }) => {
   const [success, setSuccess] = useState('');
 
   const fileInputRef = useRef(null);
+  const previewUrlRef = useRef(null);
 
+  // Initialize form fields only when the modal opens (preserve edits & alerts while open)
   useEffect(() => {
     if (isOpen && user) {
       setUsername(user.username || '');
       setBio(user.bio || '');
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
       setAvatarPreview(null);
       setSelectedFile(null);
       setShowLightbox(false);
       setError('');
       setSuccess('');
     }
-  }, [isOpen, user]);
+    return () => {
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   if (!isOpen || !user) return null;
 
@@ -57,8 +70,12 @@ const ProfileModal = ({ isOpen, onClose }) => {
       return;
     }
 
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+    }
     setSelectedFile(file);
     const objectUrl = URL.createObjectURL(file);
+    previewUrlRef.current = objectUrl;
     setAvatarPreview(objectUrl);
   };
 
@@ -198,14 +215,16 @@ const ProfileModal = ({ isOpen, onClose }) => {
                 </button>
 
                 {/* Small eye icon button badge (bottom-left) */}
-                <button
-                  type="button"
-                  onClick={() => setShowLightbox(true)}
-                  className="absolute -bottom-1 -left-1 p-2 bg-cream hover:bg-sand text-ink rounded-xl shadow-md cursor-pointer transition-colors border border-ink-border"
-                  title="View full-size avatar"
-                >
-                  <Eye className="w-3.5 h-3.5 text-terracotta" />
-                </button>
+                {(avatarPreview || user.avatarUrl) && (
+                  <button
+                    type="button"
+                    onClick={() => setShowLightbox(true)}
+                    className="absolute -bottom-1 -left-1 p-2 bg-cream hover:bg-sand text-ink rounded-xl shadow-md cursor-pointer transition-colors border border-ink-border"
+                    title="View full-size avatar"
+                  >
+                    <Eye className="w-3.5 h-3.5 text-terracotta" />
+                  </button>
+                )}
               </div>
 
               {/* Hidden file input strictly JPG */}

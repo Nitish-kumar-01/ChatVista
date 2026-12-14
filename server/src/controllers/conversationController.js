@@ -1,5 +1,7 @@
+const mongoose = require('mongoose');
 const Conversation = require('../models/Conversation');
 const User = require('../models/User');
+const { sanitizeInput } = require('../utils/sanitize');
 
 /**
  * @desc    Get all conversations for the authenticated user
@@ -43,8 +45,8 @@ const createOrGetConversation = async (req, res) => {
 
     // --- Direct 1-on-1 chat logic ---
     if (!isGroup) {
-      if (!recipientId) {
-        return res.status(400).json({ message: 'recipientId is required for direct conversation' });
+      if (!recipientId || !mongoose.Types.ObjectId.isValid(recipientId)) {
+        return res.status(400).json({ message: 'Valid recipientId is required for direct conversation' });
       }
 
       if (recipientId.toString() === currentUserId.toString()) {
@@ -85,26 +87,38 @@ const createOrGetConversation = async (req, res) => {
         'name email username avatarUrl bio isOnline lastSeen'
       );
 
+      // Notify recipient in real time
+      const io = req.app.get('io');
+      if (io) {
+        io.to(`user_${recipientId.toString()}`).emit('new_conversation', conversation);
+      }
+
       return res.status(201).json(conversation);
     }
 
     // --- Multi-user Group chat logic ---
     if (isGroup) {
-      if (!name || !name.trim()) {
+      const cleanGroupName = sanitizeInput(name);
+      if (!cleanGroupName) {
         return res.status(400).json({ message: 'Group name is required' });
       }
       if (!memberIds || !Array.isArray(memberIds) || memberIds.length < 1) {
         return res.status(400).json({ message: 'Group must contain at least 1 other member' });
       }
 
+      const validMemberIds = memberIds.filter((id) => mongoose.Types.ObjectId.isValid(id));
+      if (validMemberIds.length !== memberIds.length) {
+        return res.status(400).json({ message: 'One or more member IDs are invalid' });
+      }
+
       // Ensure creator is included in members
       const allMembers = Array.from(
-        new Set([currentUserId.toString(), ...memberIds.map((id) => id.toString())])
+        new Set([currentUserId.toString(), ...validMemberIds.map((id) => id.toString())])
       );
 
       const newGroup = await Conversation.create({
         isGroup: true,
-        name: name.trim(),
+        name: cleanGroupName,
         members: allMembers,
         admins: [currentUserId], // Creator is default admin
       });
@@ -140,6 +154,16 @@ const updateGroup = async (req, res) => {
     const currentUserId = req.user._id;
     const { name, addMemberId, removeMemberId } = req.body;
 
+    if (!mongoose.Types.ObjectId.isValid(conversationId)) {
+      return res.status(400).json({ message: 'Invalid conversation ID' });
+    }
+    if (addMemberId && !mongoose.Types.ObjectId.isValid(addMemberId)) {
+      return res.status(400).json({ message: 'Invalid member ID to add' });
+    }
+    if (removeMemberId && !mongoose.Types.ObjectId.isValid(removeMemberId)) {
+      return res.status(400).json({ message: 'Invalid member ID to remove' });
+    }
+
     const conversation = await Conversation.findById(conversationId);
     if (!conversation) {
       return res.status(404).json({ message: 'Conversation not found' });
@@ -160,7 +184,11 @@ const updateGroup = async (req, res) => {
 
     // 1. Rename Group
     if (name && name.trim()) {
-      conversation.name = name.trim();
+      const cleanName = sanitizeInput(name);
+      if (!cleanName) {
+        return res.status(400).json({ message: 'Group name cannot be empty' });
+      }
+      conversation.name = cleanName;
     }
 
     // 2. Add Member
@@ -211,10 +239,15 @@ const updateGroup = async (req, res) => {
         populate: { path: 'sender', select: 'name email username avatarUrl bio' },
       });
 
-    // Broadcast update to conversation room via Socket.io
+    // Broadcast update to conversation room and all affected members' personal rooms
     const io = req.app.get('io');
     if (io) {
-      io.to(conversationId).emit('group_updated', updatedConversation);
+      const targetRooms = [
+        conversationId.toString(),
+        ...updatedConversation.members.map((m) => `user_${m._id.toString()}`),
+        ...(removeMemberId ? [`user_${removeMemberId.toString()}`] : []),
+      ];
+      io.to(targetRooms).emit('group_updated', updatedConversation);
     }
 
     res.status(200).json(updatedConversation);

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import { io } from 'socket.io-client';
 import { useAuth } from './AuthContext';
 
@@ -10,23 +10,20 @@ export const SocketProvider = ({ children }) => {
   const [connected, setConnected] = useState(false);
   const [onlineUserIds, setOnlineUserIds] = useState(new Set());
 
+  const userId = user?._id;
+  const userToken = user?.token;
+
   useEffect(() => {
     // Only connect socket when user is logged in
-    if (!user) {
-      if (socket) {
-        socket.disconnect();
-        setSocket(null);
-        setConnected(false);
-        setOnlineUserIds(new Set());
-      }
-      return;
-    }
+    if (!userId) return;
 
-    const socketUrl = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
+    const socketUrl =
+      import.meta.env.VITE_SOCKET_URL ||
+      (import.meta.env.PROD ? window.location.origin : 'http://localhost:5000');
     const newSocket = io(socketUrl, {
       withCredentials: true,
       auth: {
-        token: user.token,
+        token: userToken,
       },
       transports: ['websocket', 'polling'],
     });
@@ -69,23 +66,30 @@ export const SocketProvider = ({ children }) => {
     return () => {
       newSocket.disconnect();
     };
-  }, [user]);
+  }, [userId, userToken]);
+
+  const activeSocket = userId ? socket : null;
+  const activeConnected = userId ? connected : false;
+  const activeOnlineUserIds = useMemo(
+    () => (userId ? onlineUserIds : new Set()),
+    [userId, onlineUserIds]
+  );
 
   // Helper function to check if a user is online
   const isUserOnline = useCallback(
-    (userId) => {
-      if (!userId) return false;
-      return onlineUserIds.has(userId.toString());
+    (targetUserId) => {
+      if (!targetUserId) return false;
+      return activeOnlineUserIds.has(targetUserId.toString());
     },
-    [onlineUserIds]
+    [activeOnlineUserIds]
   );
 
   return (
     <SocketContext.Provider
       value={{
-        socket,
-        connected,
-        onlineUserIds,
+        socket: activeSocket,
+        connected: activeConnected,
+        onlineUserIds: activeOnlineUserIds,
         isUserOnline,
       }}
     >
